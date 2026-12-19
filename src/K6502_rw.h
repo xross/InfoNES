@@ -66,11 +66,15 @@ static inline BYTE K6502_Read( WORD wAddr )
  */
   BYTE byRet;
 
+  // Cartridge fetches dominate the CPU loop. Index the current mapper
+  // bank directly rather than dispatching through the device switch.
+  if ( wAddr >= 0x8000 )
+    return ROMBANK[ ( wAddr >> 13 ) & 3 ][ wAddr & 0x1fff ];
+  if ( wAddr < 0x2000 )
+    return RAM[ wAddr & 0x7ff ];
+
   switch ( wAddr & 0xe000 )
   {
-    case 0x0000:  /* RAM */
-      return RAM[ wAddr & 0x7ff ];
-
     case 0x2000:  /* PPU */
       if ( ( wAddr & 0x7 ) == 0x7 )   /* PPU Memory */
       {
@@ -175,17 +179,6 @@ static inline BYTE K6502_Read( WORD wAddr )
         return SRAMBANK[ wAddr & 0x1fff ];
       }
 
-    case 0x8000:  /* ROM BANK 0 */
-      return ROMBANK0[ wAddr & 0x1fff ];
-
-    case 0xa000:  /* ROM BANK 1 */
-      return ROMBANK1[ wAddr & 0x1fff ];
-
-    case 0xc000:  /* ROM BANK 2 */
-      return ROMBANK2[ wAddr & 0x1fff ];
-
-    case 0xe000:  /* ROM BANK 3 */
-      return ROMBANK3[ wAddr & 0x1fff ];
   }
 
   return ( wAddr >> 8 ); /* when a register is not readable the upper half
@@ -256,6 +249,10 @@ static inline void K6502_Write( WORD wAddr, BYTE byData )
 
         case 4:   /* 0x2004 */
           // Write data to Sprite RAM
+#ifdef INFONES_XCORE
+          if ( ( PPU_R3 & 3 ) == SPR_Y )
+            SpriteRowsDirty = true;
+#endif
           SPRRAM[ PPU_R3++ ] = byData;
           break;
 
@@ -390,6 +387,9 @@ static inline void K6502_Write( WORD wAddr, BYTE byData )
 
         case 0x14:  /* 0x4014 */
           // Sprite DMA
+#ifdef INFONES_XCORE
+          SpriteRowsDirty = true;
+#endif
           switch ( byData >> 5 )
           {
             case 0x0:  /* RAM */
