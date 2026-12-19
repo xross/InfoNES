@@ -19,7 +19,7 @@
 /*  NES resources                                                    */
 /*-------------------------------------------------------------------*/
 
-#define RAM_SIZE     0x2000
+#define RAM_SIZE     0x0800
 #define SRAM_SIZE    0x2000
 #define PPURAM_SIZE  0x4000
 #define SPRRAM_SIZE  256
@@ -174,6 +174,13 @@ extern WORD PPU_SP_Height;
 #define NES_DISP_WIDTH      256
 #define NES_DISP_HEIGHT     240
 
+/* A transparent background pixel lets a low-priority sprite show through. */
+#ifdef INFONES_XCORE
+#define NES_BG_TRANSPARENT  0x2000 /* Unused green bit in wire-order RGB565. */
+#else
+#define NES_BG_TRANSPARENT  0x8000
+#endif
+
 /* VRAM Write Enable ( 0: Disable, 1: Enable ) */
 extern BYTE byVramWriteEnable;
 
@@ -194,7 +201,7 @@ extern WORD FrameWait;
 extern WORD DoubleFrame[ 2 ][ NES_DISP_WIDTH * NES_DISP_HEIGHT ];
 extern WORD *WorkFrame;
 extern WORD WorkFrameIdx;
-#else
+#elif !defined(INFONES_SCANLINE_OUTPUT)
 extern WORD WorkFrame[ NES_DISP_WIDTH * NES_DISP_HEIGHT ];
 #endif
 
@@ -232,23 +239,23 @@ extern DWORD PAD2_Bit;
 /*-------------------------------------------------------------------*/
 
 /* Initialize Mapper */
-extern void (*MapperInit)();
+extern INFONES_FPTR_GROUP("nes_mapper_init") void (*MapperInit)();
 /* Write to Mapper */
-extern void (*MapperWrite)( WORD wAddr, BYTE byData );
+extern INFONES_FPTR_GROUP("nes_mapper_write") void (*MapperWrite)( WORD wAddr, BYTE byData );
 /* Write to SRAM */
-extern void (*MapperSram)( WORD wAddr, BYTE byData );
+extern INFONES_FPTR_GROUP("nes_mapper_write") void (*MapperSram)( WORD wAddr, BYTE byData );
 /* Write to APU */
-extern void (*MapperApu)( WORD wAddr, BYTE byData );
+extern INFONES_FPTR_GROUP("nes_mapper_write") void (*MapperApu)( WORD wAddr, BYTE byData );
 /* Read from Apu */
-extern BYTE (*MapperReadApu)( WORD wAddr );
+extern INFONES_FPTR_GROUP("nes_mapper_read") BYTE (*MapperReadApu)( WORD wAddr );
 /* Callback at VSync */
-extern void (*MapperVSync)();
+extern INFONES_FPTR_GROUP("nes_mapper_sync") void (*MapperVSync)();
 /* Callback at HSync */
-extern void (*MapperHSync)();
+extern INFONES_FPTR_GROUP("nes_mapper_sync") void (*MapperHSync)();
 /* Callback at PPU read/write */
-extern void (*MapperPPU)( WORD wAddr );
+extern INFONES_FPTR_GROUP("nes_mapper_ppu") void (*MapperPPU)( WORD wAddr );
 /* Callback at Rendering Screen 1:BG, 0:Sprite */
-extern void (*MapperRenderScreen)( BYTE byMode );
+extern INFONES_FPTR_GROUP("nes_mapper_render") void (*MapperRenderScreen)( BYTE byMode );
 
 /*-------------------------------------------------------------------*/
 /*  ROM information                                                  */

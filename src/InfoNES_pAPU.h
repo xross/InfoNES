@@ -15,42 +15,26 @@
 
 /*-------------------------------------------------------------------*/ 
 /* Rectangle Wave #0                                                 */
-/* Reg0: 0-3=Volume, 4=Envelope, 5=Hold, 6-7=Duty Cycle              */
+/* Reg0: 0-3=Volume, 4=Constant volume, 5=Hold, 6-7=Duty Cycle       */
 /* Reg1: 0-2=sweep shifts, 3=sweep inc, 4-6=sweep length, 7=sweep on */
 /* Reg2: 8 bits of freq                                              */
 /* Reg3: 0-2=high freq, 7-4=vbl length counter                       */
 /*-------------------------------------------------------------------*/ 
 #define ApuC1Vol            ( ApuC1a & 0x0f )
-#define ApuC1Env            ( ApuC1a & 0x10 )
 #define ApuC1Hold           ( ApuC1a & 0x20 )
-#define ApuC1DutyCycle      ( ApuC1a & 0xc0 )
-//#define ApuC1EnvDelay       ( ( WORD )( ApuC1a & 0x0f ) << 8 )
-#define ApuC1EnvDelay       ( ( ApuC1a & 0x0f ) + 1 )
-#define ApuC1SweepOn        ( ApuC1b & 0x80 )
 #define ApuC1SweepIncDec    ( ApuC1b & 0x08 )
-#define ApuC1SweepShifts    ( ApuC1b & 0x07 ) 
-//#define ApuC1SweepDelay     ( ( ( ( WORD )ApuC1b & 0x70 ) >> 4 ) << 8 )
-#define ApuC1SweepDelay     ( ( ( ApuC1b & 0x70 ) >> 4 ) + 1 )
 #define ApuC1FreqLimit      ( ApuFreqLimit[ ( ApuC1b & 0x07 ) ] )
 
 /*-------------------------------------------------------------------*/ 
 /* Rectangle Wave #1                                                 */
-/* Reg0: 0-3=Volume, 4=Envelope, 5=Hold, 6-7=Duty Cycle              */
+/* Reg0: 0-3=Volume, 4=Constant volume, 5=Hold, 6-7=Duty Cycle       */
 /* Reg1: 0-2=sweep shifts, 3=sweep inc, 4-6=sweep length, 7=sweep on */
 /* Reg2: 8 bits of freq                                              */
 /* Reg3: 0-2=high freq, 7-4=vbl length counter                       */
 /*-------------------------------------------------------------------*/ 
 #define ApuC2Vol            ( ApuC2a & 0x0f )
-#define ApuC2Env            ( ApuC2a & 0x10 )
 #define ApuC2Hold           ( ApuC2a & 0x20 )
-#define ApuC2DutyCycle      ( ApuC2a & 0xc0 )
-//#define ApuC2EnvDelay       ( ( WORD )( ApuC2a & 0x0f ) << 8 )
-#define ApuC2EnvDelay       ( ( ApuC2a & 0x0f ) + 1 )
-#define ApuC2SweepOn        ( ApuC2b & 0x80 )
 #define ApuC2SweepIncDec    ( ApuC2b & 0x08 )
-#define ApuC2SweepShifts    ( ApuC2b & 0x07 ) 
-//#define ApuC2SweepDelay     ( ( ( ( WORD )ApuC2b & 0x70 ) >> 4 ) << 8 )
-#define ApuC2SweepDelay     ( ( ( ApuC2b & 0x70 ) >> 4 ) + 1 )
 #define ApuC2FreqLimit      ( ApuFreqLimit[ ( ApuC2b & 0x07 ) ] )
 
 /*-------------------------------------------------------------------*/ 
@@ -66,15 +50,12 @@
 
 /*-------------------------------------------------------------------*/ 
 /* White Noise Channel                                               */
-/* Reg0: 0-3=Volume, 4=Envelope, 5=Hold                              */
+/* Reg0: 0-3=Volume, 4=Constant volume, 5=Hold                       */
 /* Reg2: 7=Small(93byte) sample, 3-0=Freq Lookup                     */
 /* Reg3: 7-3=vbl length counter                                      */
 /*-------------------------------------------------------------------*/ 
 //#define ApuC4Vol            ( ( ApuC4a & 0x0f ) | ( ( ApuC4a & 0x0f ) << 4 ) )
 #define ApuC4Vol            ( ApuC4a & 0x0f )
-//#define ApuC4EnvDelay       ( ( WORD )( ApuC4a & 0x0f ) << 8 )
-#define ApuC4EnvDelay       ( ( ApuC4a & 0x0f ) + 1 )
-#define ApuC4Env            ( ApuC4a & 0x10 )
 #define ApuC4Hold           ( ApuC4a & 0x20 )
 #define ApuC4Freq           ( ApuNoiseFreq [ ( ApuC4c & 0x0f ) ] )
 #define ApuC4Small          ( ApuC4c & 0x80 )
@@ -100,10 +81,12 @@
 /*  pAPU Event resources                                             */
 /*-------------------------------------------------------------------*/
 
+#ifndef APU_EVENT_MAX
 #define APU_EVENT_MAX   15000
+#endif
 
 struct ApuEvent_t {
-  long time;
+  WORD time;
   BYTE type;
   BYTE data;
 };
@@ -140,8 +123,7 @@ struct ApuEvent_t {
 /*-------------------------------------------------------------------*/
 /*  Function prototypes                                              */
 /*-------------------------------------------------------------------*/
-typedef void (*ApuWritefunc)(WORD addr, BYTE value);
-extern ApuWritefunc pAPUSoundRegs[20];
+void ApuWriteRegister(WORD addr, BYTE value);
 void ApuWriteControl(WORD addr, BYTE value);
 
 #define InfoNES_pAPUWriteControl(addr,value) \

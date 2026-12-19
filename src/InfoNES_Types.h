@@ -9,6 +9,12 @@
 #ifndef InfoNES_TYPES_H_INCLUDED
 #define InfoNES_TYPES_H_INCLUDED
 
+#ifdef INFONES_XCORE
+#define INFONES_FPTR_GROUP(name) __attribute__((fptrgroup(name)))
+#else
+#define INFONES_FPTR_GROUP(name)
+#endif
+
 /*-------------------------------------------------------------------*/
 /*  Type definition                                                  */
 /*-------------------------------------------------------------------*/

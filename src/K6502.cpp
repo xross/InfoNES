@@ -33,9 +33,7 @@
 // Zero Page,Y
 #define AA_ZPY   (BYTE)( K6502_Read( PC++ ) + Y )
 // Absolute
-#define AA_ABS   ( K6502_Read( PC++ ) | (WORD)K6502_Read( PC++ ) << 8 )
-// Absolute2 ( PC-- )
-#define AA_ABS2  ( K6502_Read( PC++ ) | (WORD)K6502_Read( PC ) << 8 )
+#define AA_ABS   K6502_FetchAbsolute()
 // Absolute,X
 #define AA_ABSX  AA_ABS + X
 // Absolute,Y
@@ -118,7 +116,7 @@
 #define ROR(a)  byD1 = F & FLAG_C; RSTF( FLAG_N | FLAG_Z | FLAG_C ); wA0 = a; byD0 = K6502_Read( wA0 ); SETF( g_RORTable[ byD1 ][ byD0 ].byFlag ); K6502_Write( wA0, g_RORTable[ byD1 ][ byD0 ].byValue )
 
 // Jump Op.
-#define JSR     wA0 = AA_ABS2; PUSHW( PC ); PC = wA0; 
+#define JSR     wA0 = K6502_FetchAbsolute(); PUSHW( (WORD)( PC - 1 ) ); PC = wA0;
 #if 0
 #define BRA(a)  if ( a ) { wA0 = PC; PC += (char)K6502_Read( PC ); CLK( 3 + ( ( wA0 & 0x0100 ) != ( PC & 0x0100 ) ) ); ++PC; } else { ++PC; CLK( 2 ); }
 #else
@@ -150,6 +148,13 @@ BYTE A;
 BYTE X;
 BYTE Y;
 
+static inline WORD K6502_FetchAbsolute()
+{
+  const BYTE low = K6502_Read( PC++ );
+  const BYTE high = K6502_Read( PC++ );
+  return (WORD)low | (WORD)high << 8;
+}
+
 // The state of the IRQ pin
 BYTE IRQ_State;
 
@@ -164,6 +169,7 @@ BYTE NMI_Wiring;
 
 // The number of the clocks that it passed
 WORD g_wPassedClocks;
+DWORD K6502_CycleBase;
 
 // A table for the test
 BYTE g_byTestTable[ 256 ];
@@ -326,6 +332,7 @@ void K6502_Reset()
 
   // Reset Passed Clocks
   g_wPassedClocks = 0;
+  K6502_CycleBase = 0;
 }
 
 /*===================================================================*/
@@ -1092,6 +1099,7 @@ void K6502_Step( WORD wClocks )
 
   // Correct the number of the clocks
   g_wPassedClocks -= wClocks;
+  K6502_CycleBase += wClocks;
 }
 
 // Addressing Op.
