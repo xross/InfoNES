@@ -65,7 +65,7 @@ extern BYTE DRAM[];
 struct MapperTable_tag
 {
   int nMapperNo;
-  void (*pMapperInit)();
+  INFONES_FPTR_GROUP("nes_mapper_init") void (*pMapperInit)();
 };
 
 extern struct MapperTable_tag MapperTable[];
@@ -74,29 +74,29 @@ extern struct MapperTable_tag MapperTable[];
 /*  Function prototypes                                              */
 /*-------------------------------------------------------------------*/
 
-void Map0_Init();
-void Map0_Write( WORD wAddr, BYTE byData );
-void Map0_Sram( WORD wAddr, BYTE byData );
-void Map0_Apu( WORD wAddr, BYTE byData );
-BYTE Map0_ReadApu( WORD wAddr );
-void Map0_VSync();
-void Map0_HSync();
-void Map0_PPU( WORD wAddr );
-void Map0_RenderScreen( BYTE byMode );
+INFONES_FPTR_GROUP("nes_mapper_init") void Map0_Init();
+INFONES_FPTR_GROUP("nes_mapper_write") void Map0_Write( WORD wAddr, BYTE byData );
+INFONES_FPTR_GROUP("nes_mapper_write") void Map0_Sram( WORD wAddr, BYTE byData );
+INFONES_FPTR_GROUP("nes_mapper_write") void Map0_Apu( WORD wAddr, BYTE byData );
+INFONES_FPTR_GROUP("nes_mapper_read") BYTE Map0_ReadApu( WORD wAddr );
+INFONES_FPTR_GROUP("nes_mapper_sync") void Map0_VSync();
+INFONES_FPTR_GROUP("nes_mapper_sync") void Map0_HSync();
+INFONES_FPTR_GROUP("nes_mapper_ppu") void Map0_PPU( WORD wAddr );
+INFONES_FPTR_GROUP("nes_mapper_render") void Map0_RenderScreen( BYTE byMode );
 
-void Map1_Init();
-void Map1_Write( WORD wAddr, BYTE byData );
+INFONES_FPTR_GROUP("nes_mapper_init") void Map1_Init();
+INFONES_FPTR_GROUP("nes_mapper_write") void Map1_Write( WORD wAddr, BYTE byData );
 void Map1_set_ROM_banks();
 
-void Map2_Init();
-void Map2_Write( WORD wAddr, BYTE byData );
+INFONES_FPTR_GROUP("nes_mapper_init") void Map2_Init();
+INFONES_FPTR_GROUP("nes_mapper_write") void Map2_Write( WORD wAddr, BYTE byData );
 
-void Map3_Init();
-void Map3_Write( WORD wAddr, BYTE byData );
+INFONES_FPTR_GROUP("nes_mapper_init") void Map3_Init();
+INFONES_FPTR_GROUP("nes_mapper_write") void Map3_Write( WORD wAddr, BYTE byData );
 
-void Map4_Init();
-void Map4_Write( WORD wAddr, BYTE byData );
-void Map4_HSync();
+INFONES_FPTR_GROUP("nes_mapper_init") void Map4_Init();
+INFONES_FPTR_GROUP("nes_mapper_write") void Map4_Write( WORD wAddr, BYTE byData );
+INFONES_FPTR_GROUP("nes_mapper_sync") void Map4_HSync();
 void Map4_Set_CPU_Banks();
 void Map4_Set_PPU_Banks();
 
@@ -113,8 +113,8 @@ void Map6_Write( WORD wAddr, BYTE byData );
 void Map6_Apu( WORD wAddr, BYTE byData );
 void Map6_HSync();
 
-void Map7_Init();
-void Map7_Write( WORD wAddr, BYTE byData );
+INFONES_FPTR_GROUP("nes_mapper_init") void Map7_Init();
+INFONES_FPTR_GROUP("nes_mapper_write") void Map7_Write( WORD wAddr, BYTE byData );
 
 void Map8_Init();
 void Map8_Write( WORD wAddr, BYTE byData );

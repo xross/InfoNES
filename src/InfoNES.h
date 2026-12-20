@@ -66,6 +66,9 @@ extern BYTE *PPUBANK[];
 
 /* Sprite RAM */
 extern BYTE SPRRAM[];
+#if defined(INFONES_XCORE) && !defined(INFONES_SPRITE_ROW_CACHE)
+#define INFONES_SPRITE_ROW_CACHE
+#endif
 #ifdef INFONES_SPRITE_ROW_CACHE
 extern bool SpriteRowsDirty;
 #endif
@@ -180,7 +183,11 @@ extern WORD PPU_SP_Height;
 #define NES_DISP_HEIGHT     240
 
 /* A transparent background pixel lets a low-priority sprite show through. */
+#ifdef INFONES_XCORE
+#define NES_BG_TRANSPARENT  0x2000 /* Unused green bit in wire-order RGB565. */
+#else
 #define NES_BG_TRANSPARENT  0x8000
+#endif
 
 /* VRAM Write Enable ( 0: Disable, 1: Enable ) */
 extern BYTE byVramWriteEnable;
@@ -240,23 +247,23 @@ extern DWORD PAD2_Bit;
 /*-------------------------------------------------------------------*/
 
 /* Initialize Mapper */
-extern void (*MapperInit)();
+extern INFONES_FPTR_GROUP("nes_mapper_init") void (*MapperInit)();
 /* Write to Mapper */
-extern void (*MapperWrite)( WORD wAddr, BYTE byData );
+extern INFONES_FPTR_GROUP("nes_mapper_write") void (*MapperWrite)( WORD wAddr, BYTE byData );
 /* Write to SRAM */
-extern void (*MapperSram)( WORD wAddr, BYTE byData );
+extern INFONES_FPTR_GROUP("nes_mapper_write") void (*MapperSram)( WORD wAddr, BYTE byData );
 /* Write to APU */
-extern void (*MapperApu)( WORD wAddr, BYTE byData );
+extern INFONES_FPTR_GROUP("nes_mapper_write") void (*MapperApu)( WORD wAddr, BYTE byData );
 /* Read from Apu */
-extern BYTE (*MapperReadApu)( WORD wAddr );
+extern INFONES_FPTR_GROUP("nes_mapper_read") BYTE (*MapperReadApu)( WORD wAddr );
 /* Callback at VSync */
-extern void (*MapperVSync)();
+extern INFONES_FPTR_GROUP("nes_mapper_sync") void (*MapperVSync)();
 /* Callback at HSync */
-extern void (*MapperHSync)();
+extern INFONES_FPTR_GROUP("nes_mapper_sync") void (*MapperHSync)();
 /* Callback at PPU read/write */
-extern void (*MapperPPU)( WORD wAddr );
+extern INFONES_FPTR_GROUP("nes_mapper_ppu") void (*MapperPPU)( WORD wAddr );
 /* Callback at Rendering Screen 1:BG, 0:Sprite */
-extern void (*MapperRenderScreen)( BYTE byMode );
+extern INFONES_FPTR_GROUP("nes_mapper_render") void (*MapperRenderScreen)( BYTE byMode );
 
 /*-------------------------------------------------------------------*/
 /*  ROM information                                                  */
