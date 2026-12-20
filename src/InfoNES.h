@@ -19,7 +19,7 @@
 /*  NES resources                                                    */
 /*-------------------------------------------------------------------*/
 
-#define RAM_SIZE     0x2000
+#define RAM_SIZE     0x0800
 #define SRAM_SIZE    0x2000
 #define PPURAM_SIZE  0x4000
 #define SPRRAM_SIZE  256
@@ -173,6 +173,9 @@ extern WORD PPU_SP_Height;
 /* NES display size */
 #define NES_DISP_WIDTH      256
 #define NES_DISP_HEIGHT     240
+
+/* A transparent background pixel lets a low-priority sprite show through. */
+#define NES_BG_TRANSPARENT  0x8000
 
 /* VRAM Write Enable ( 0: Disable, 1: Enable ) */
 extern BYTE byVramWriteEnable;

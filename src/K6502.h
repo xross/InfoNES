@@ -77,5 +77,6 @@ extern BYTE NMI_State;
 
 // The number of the clocks that it passed
 extern WORD g_wPassedClocks;
+extern DWORD K6502_CycleBase;
 
 #endif /* !K6502_H_INCLUDED */
