@@ -58,10 +58,7 @@ BYTE *ROM;
 BYTE *SRAMBANK;
 
 /* ROM BANK ( 8Kb * 4 ) */
-BYTE *ROMBANK0;
-BYTE *ROMBANK1;
-BYTE *ROMBANK2;
-BYTE *ROMBANK3;
+BYTE *ROMBANK[4];
 
 /*-------------------------------------------------------------------*/
 /*  PPU resources                                                    */
@@ -792,7 +789,9 @@ void InfoNES_DrawLine()
   /*-------------------------------------------------------------------*/
 
   /* MMC5 VROM switch */
-  MapperRenderScreen( 1 );
+  if ( MapperRenderScreen != Map0_RenderScreen )
+    MapperRenderScreen( 1 );
+  const bool notify_mapper = MapperPPU != Map0_PPU;
 
   // Pointer to the render position
   pPoint = line;
@@ -843,7 +842,8 @@ void InfoNES_DrawLine()
     }
 
     // Callback at PPU read/write
-    MapperPPU( PATTBL( pbyChrData ) );
+    if ( notify_mapper )
+      MapperPPU( PATTBL( pbyChrData ) );
 
     ++nX;
     ++pbyNameTable;
@@ -868,7 +868,8 @@ void InfoNES_DrawLine()
       pPoint += 8;
 
       // Callback at PPU read/write
-      MapperPPU( PATTBL( pbyChrData ) );
+      if ( notify_mapper )
+        MapperPPU( PATTBL( pbyChrData ) );
 
       ++pbyNameTable;
     }
@@ -899,7 +900,8 @@ void InfoNES_DrawLine()
       pPoint += 8;
 
       // Callback at PPU read/write
-      MapperPPU( PATTBL( pbyChrData ) );
+      if ( notify_mapper )
+        MapperPPU( PATTBL( pbyChrData ) );
 
       ++pbyNameTable;
     }
@@ -916,7 +918,8 @@ void InfoNES_DrawLine()
     }
 
     // Callback at PPU read/write
-    MapperPPU( PATTBL( pbyChrData ) );
+    if ( notify_mapper )
+      MapperPPU( PATTBL( pbyChrData ) );
 
     /*-------------------------------------------------------------------*/
     /*  Backgroud Clipping                                               */
@@ -941,7 +944,8 @@ void InfoNES_DrawLine()
   /*-------------------------------------------------------------------*/
 
   /* MMC5 VROM switch */
-  MapperRenderScreen( 0 );
+  if ( MapperRenderScreen != Map0_RenderScreen )
+    MapperRenderScreen( 0 );
 
   if ( PPU_R1 & R1_SHOW_SP )
   {
@@ -953,8 +957,11 @@ void InfoNES_DrawLine()
 
     // Render a sprite to the sprite buffer
     nSprCnt = 0;
-    for ( pSPRRAM = SPRRAM + ( 63 << 2 ); pSPRRAM >= SPRRAM; pSPRRAM -= 4 )
+    int sprite_left = NES_DISP_WIDTH;
+    int sprite_right = 0;
+    for ( int sprite = 63; sprite >= 0; --sprite )
     {
+      pSPRRAM = SPRRAM + sprite * 4;
       nY = pSPRRAM[ SPR_Y ] + 1;
       if ( nY > PPU_Scanline || nY + PPU_SP_Height <= PPU_Scanline )
         continue;  // Next sprite
@@ -991,6 +998,10 @@ void InfoNES_DrawLine()
       nAttr ^= SPR_ATTR_PRI;
       bySprCol = ( nAttr & ( SPR_ATTR_COLOR | SPR_ATTR_PRI ) ) << 2;
       nX = pSPRRAM[ SPR_X ];
+      if ( nX < sprite_left )
+        sprite_left = nX;
+      if ( nX + 8 > sprite_right )
+        sprite_right = nX + 8;
 
       if ( nAttr & SPR_ATTR_H_FLIP )
       {
@@ -1036,7 +1047,9 @@ void InfoNES_DrawLine()
 
     // Rendering sprite
     pPoint = line;
-    for ( nX = 0; nX < NES_DISP_WIDTH; ++nX )
+    if ( sprite_right > NES_DISP_WIDTH )
+      sprite_right = NES_DISP_WIDTH;
+    for ( nX = sprite_left; nX < sprite_right; ++nX )
     {
       nSprData = pSprBuf[ nX ];
       if ( nSprData  && ( nSprData & 0x80 || pPoint[ nX ] & NES_BG_TRANSPARENT ) )

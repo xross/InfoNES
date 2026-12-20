@@ -11,6 +11,7 @@
 /*-------------------------------------------------------------------*/
 
 #include "K6502.h"
+#include "InfoNES.h"
 #include "InfoNES_System.h"
 
 /*-------------------------------------------------------------------*/
@@ -150,6 +151,12 @@ BYTE Y;
 
 static inline WORD K6502_FetchAbsolute()
 {
+  if ( PC >= 0x8000 && ( PC & 0x1fff ) != 0x1fff )
+  {
+    const BYTE *operand = ROMBANK[ ( PC >> 13 ) & 3 ] + ( PC & 0x1fff );
+    PC += 2;
+    return (WORD)operand[0] | (WORD)operand[1] << 8;
+  }
   const BYTE low = K6502_Read( PC++ );
   const BYTE high = K6502_Read( PC++ );
   return (WORD)low | (WORD)high << 8;
