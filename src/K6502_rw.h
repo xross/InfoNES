@@ -252,6 +252,10 @@ static inline void K6502_Write( WORD wAddr, BYTE byData, unsigned write_cycle )
 
         case 4:   /* 0x2004 */
           // Write data to Sprite RAM
+#ifdef INFONES_SPRITE_ROW_CACHE
+          if ( ( PPU_R3 & 3 ) == SPR_Y )
+            SpriteRowsDirty = true;
+#endif
           SPRRAM[ PPU_R3++ ] = byData;
           break;
 
@@ -389,6 +393,9 @@ static inline void K6502_Write( WORD wAddr, BYTE byData, unsigned write_cycle )
           // Raster-timed mappers need the CPU to pause during the transfer.
           if ( MapperNo == 7 )
             g_wPassedClocks += 513 + ( ( K6502_CycleBase + g_wPassedClocks + write_cycle + 1 ) & 1 );
+#ifdef INFONES_SPRITE_ROW_CACHE
+          SpriteRowsDirty = true;
+#endif
           switch ( byData >> 5 )
           {
             case 0x0:  /* RAM */

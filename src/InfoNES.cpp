@@ -76,6 +76,29 @@ BYTE *PPUBANK[ 16 ];
 
 /* Sprite RAM */
 BYTE SPRRAM[ SPRRAM_SIZE ];
+#ifdef INFONES_SPRITE_ROW_CACHE
+bool SpriteRowsDirty = true;
+static unsigned SpriteRows[NES_DISP_HEIGHT / 8][2];
+static WORD SpriteRowsHeight;
+
+static void InfoNES_SetupSpriteRows()
+{
+  InfoNES_MemorySet( SpriteRows, 0, sizeof SpriteRows );
+  for ( unsigned sprite = 0; sprite < 64; ++sprite )
+  {
+    const unsigned top = SPRRAM[ sprite * 4 + SPR_Y ] + 1;
+    if ( top >= NES_DISP_HEIGHT )
+      continue;
+    unsigned bottom = top + PPU_SP_Height - 1;
+    if ( bottom >= NES_DISP_HEIGHT )
+      bottom = NES_DISP_HEIGHT - 1;
+    for ( unsigned row = top >> 3; row <= bottom >> 3; ++row )
+      SpriteRows[row][sprite >> 5] |= 1u << (sprite & 31);
+  }
+  SpriteRowsHeight = PPU_SP_Height;
+  SpriteRowsDirty = false;
+}
+#endif
 
 /* PPU Register */
 BYTE PPU_R0;
@@ -443,6 +466,9 @@ void InfoNES_SetupPPU()
   // Clear PPU and Sprite Memory
   InfoNES_MemorySet( PPURAM, 0, sizeof PPURAM );
   InfoNES_MemorySet( SPRRAM, 0, sizeof SPRRAM );
+#ifdef INFONES_SPRITE_ROW_CACHE
+  SpriteRowsDirty = true;
+#endif
 
   // Reset PPU Register
   PPU_R0 = PPU_R1 = PPU_R2 = PPU_R3 = PPU_R7 = 0;
@@ -1036,9 +1062,25 @@ void InfoNES_DrawLine()
     nSprCnt = 0;
     int sprite_left = NES_DISP_WIDTH;
     int sprite_right = 0;
+#ifdef INFONES_SPRITE_ROW_CACHE
+    // Cache candidate sprites in eight-line bands. OAM writes invalidate
+    // the cache; the exact row test still applies to each candidate.
+    if ( SpriteRowsDirty || SpriteRowsHeight != PPU_SP_Height )
+      InfoNES_SetupSpriteRows();
+    unsigned low = SpriteRows[PPU_Scanline >> 3][0];
+    unsigned high = SpriteRows[PPU_Scanline >> 3][1];
+    while ( high || low )
+    {
+      unsigned &mask = high ? high : low;
+      const unsigned bit = 31 - __builtin_clz( mask );
+      const unsigned sprite = bit + (high ? 32 : 0);
+      mask ^= 1u << bit;
+      pSPRRAM = SPRRAM + sprite * 4;
+#else
     for ( int sprite = 63; sprite >= 0; --sprite )
     {
       pSPRRAM = SPRRAM + sprite * 4;
+#endif
       nY = pSPRRAM[ SPR_Y ] + 1;
       if ( nY > PPU_Scanline || nY + PPU_SP_Height <= PPU_Scanline )
         continue;  // Next sprite

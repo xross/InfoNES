@@ -66,6 +66,9 @@ extern BYTE *PPUBANK[];
 
 /* Sprite RAM */
 extern BYTE SPRRAM[];
+#ifdef INFONES_SPRITE_ROW_CACHE
+extern bool SpriteRowsDirty;
+#endif
 
 #define SPR_Y    0
 #define SPR_CHR  1
