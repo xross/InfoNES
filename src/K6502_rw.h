@@ -110,13 +110,6 @@ static inline BYTE K6502_Read( WORD wAddr )
         // Reset address latch
         PPU_Latch_Flag = 0;
 
-        // Make a Nametable 0 in V-Blank
-        if ( PPU_Scanline >= ( MapperNo == 7 ? NTSC_VBLANK_START : SCAN_VBLANK_START ) &&
-             !( PPU_R0 & R0_NMI_VB ) )
-        {
-          PPU_R0 &= ~R0_NAME_ADDR;
-          PPU_NameTableBank = NAME_TABLE0;
-        }
         return byRet;
       }
       else /* $2000, $2001, $2003, $2005, $2006 */
