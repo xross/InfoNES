@@ -168,6 +168,7 @@ extern BYTE PPU_NameTableBank;
 /* BG Base Address */
 extern BYTE *PPU_BG_Base;
 void InfoNES_RecordBgTable( BYTE control, unsigned write_cycle );
+void InfoNES_SetSpriteSplitScroll();
 
 /* Sprite Base Address */
 extern BYTE *PPU_SP_Base;

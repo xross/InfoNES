@@ -583,6 +583,20 @@ static uint64_t bg_tables;
 static DWORD scanline_cpu_start;
 static unsigned scanline_phase;
 static unsigned scanline_dots;
+static WORD sprite_split_addr;
+static unsigned sprite_split_line;
+
+void InfoNES_SetSpriteSplitScroll()
+{
+  // The CPU is stepped at the sprite zero hit, so a scroll reload made
+  // at that split can be reflected in the following scanlines.
+  if ( PPU_Scanline != SpriteJustHit || !( PPU_R2 & R2_HIT_SP ) )
+    return;
+
+  sprite_split_addr = PPU_Addr;
+  sprite_split_line = PPU_Scanline + 1;
+  PPU_Scr_H_Byte_Next = PPU_Addr & 31;
+}
 
 void InfoNES_RecordBgTable( BYTE control, unsigned write_cycle )
 {
@@ -631,6 +645,7 @@ void InfoNES_Cycle()
   bool odd_frame = true;
   scanline_phase = 0;
   bg_tables = 0;
+  sprite_split_line = NES_DISP_HEIGHT;
 
   // Emulation loop
   for (;;)
@@ -760,6 +775,7 @@ int InfoNES_HSync()
     case SCAN_TOP_OFF_SCREEN:
       // Reset a PPU status
       PPU_R2 = 0;
+      sprite_split_line = NES_DISP_HEIGHT;
 
       // Set up a character data
       if ( NesHeader.byVRomSize == 0 && FrameCnt == 0 )
@@ -790,8 +806,8 @@ int InfoNES_HSync()
       // FrameCnt + 1
       FrameCnt = ( FrameCnt >= FrameSkip ) ? 0 : FrameCnt + 1;
 
-      // Set a V-Blank flag
-      PPU_R2 = R2_IN_VBLANK;
+      // Sprite zero hit stays set through VBlank.
+      PPU_R2 |= R2_IN_VBLANK;
 
       // Reset latch flag
       PPU_Latch_Flag = 0;
@@ -871,9 +887,8 @@ void InfoNES_DrawLine()
   int nNameTable;
   BYTE *pbyNameTable;
   BYTE *pbyChrData;
-  BYTE *pSPRRAM;
+  const BYTE *pSPRRAM;
   int nAttr;
-  int nSprCnt;
   int nIdx;
   int nSprData;
   BYTE bySprCol;
@@ -905,23 +920,35 @@ void InfoNES_DrawLine()
   {
     nNameTable = PPU_NameTableBank;
 
-    nY = PPU_Scr_V_Byte + ( PPU_Scanline >> 3 );
-
-    nYBit = PPU_Scr_V_Bit + ( PPU_Scanline & 7 );
-
-    if ( nYBit > 7 )
+    unsigned y = PPU_Scr_V + PPU_Scanline;
+    if ( PPU_Scanline >= sprite_split_line )
     {
-      ++nY;
-      nYBit &= 7;
+      // $2006 reloads the running scroll address, independent of the
+      // frame's starting $2005 vertical scroll.
+      const unsigned start_y = ( ( sprite_split_addr & 0x03e0 ) >> 2 ) +
+                               ( ( sprite_split_addr >> 12 ) & 7 );
+      y = start_y + PPU_Scanline - sprite_split_line + 1;
+      nNameTable = ( nNameTable & ~NAME_TABLE_V_MASK ) |
+                   ( ( sprite_split_addr >> 10 ) & NAME_TABLE_V_MASK );
+      if ( start_y >= NES_DISP_HEIGHT )
+      {
+        // Coarse Y 31 wraps to 0 within the same nametable.
+        y &= 255;
+      }
+      else if ( y >= NES_DISP_HEIGHT )
+      {
+        nNameTable ^= NAME_TABLE_V_MASK;
+        y -= NES_DISP_HEIGHT;
+      }
     }
-    nYBit <<= 3;
-
-    if ( nY > 29 )
+    else if ( y >= NES_DISP_HEIGHT )
     {
       // Next NameTable (An up-down direction)
       nNameTable ^= NAME_TABLE_V_MASK;
-      nY -= 30;
+      y -= NES_DISP_HEIGHT;
     }
+    nY = y >> 3;
+    nYBit = ( y & 7 ) << 3;
 
     nX = PPU_Scr_H_Byte;
 
@@ -1058,10 +1085,9 @@ void InfoNES_DrawLine()
     // Reset sprite buffer
     InfoNES_MemorySet( pSprBuf, 0, sizeof pSprBuf );
 
-    // Render a sprite to the sprite buffer
-    nSprCnt = 0;
-    int sprite_left = NES_DISP_WIDTH;
-    int sprite_right = 0;
+    // The PPU selects the first eight sprites in OAM order per scanline.
+    const BYTE *sprites[8];
+    unsigned sprite_count = 0;
 #ifdef INFONES_SPRITE_ROW_CACHE
     // Cache candidate sprites in eight-line bands. OAM writes invalidate
     // the cache; the exact row test still applies to each candidate.
@@ -1071,13 +1097,13 @@ void InfoNES_DrawLine()
     unsigned high = SpriteRows[PPU_Scanline >> 3][1];
     while ( high || low )
     {
-      unsigned &mask = high ? high : low;
-      const unsigned bit = 31 - __builtin_clz( mask );
-      const unsigned sprite = bit + (high ? 32 : 0);
-      mask ^= 1u << bit;
+      unsigned &mask = low ? low : high;
+      const unsigned bit = __builtin_ctz( mask );
+      const unsigned sprite = bit + ( low ? 0 : 32 );
+      mask &= mask - 1;
       pSPRRAM = SPRRAM + sprite * 4;
 #else
-    for ( int sprite = 63; sprite >= 0; --sprite )
+    for ( int sprite = 0; sprite < 64; ++sprite )
     {
       pSPRRAM = SPRRAM + sprite * 4;
 #endif
@@ -1085,15 +1111,22 @@ void InfoNES_DrawLine()
       if ( nY > PPU_Scanline || nY + PPU_SP_Height <= PPU_Scanline )
         continue;  // Next sprite
 
-     /*-------------------------------------------------------------------*/
-     /*  A sprite in scanning line                                        */
-     /*-------------------------------------------------------------------*/
+      if ( sprite_count == 8 )
+      {
+        PPU_R2 |= R2_MAX_SP;
+        break;
+      }
+      sprites[sprite_count++] = pSPRRAM;
+    }
 
-      // Holizontal Sprite Count +1
-      ++nSprCnt;
-      
+    // Draw in reverse so the earlier OAM entry wins overlapping pixels.
+    int sprite_left = NES_DISP_WIDTH;
+    int sprite_right = 0;
+    while ( sprite_count )
+    {
+      pSPRRAM = sprites[--sprite_count];
       nAttr = pSPRRAM[ SPR_ATTR ];
-      nYBit = PPU_Scanline - nY;
+      nYBit = PPU_Scanline - pSPRRAM[ SPR_Y ] - 1;
       nYBit = ( nAttr & SPR_ATTR_V_FLIP ) ? ( PPU_SP_Height - nYBit - 1 ) << 3 : nYBit << 3;
 
       if ( PPU_R0 & R0_SP_SIZE )
@@ -1184,9 +1217,6 @@ void InfoNES_DrawLine()
     {
       InfoNES_MemorySet( line, 0, 8 << 1 );
     }
-
-    if ( nSprCnt >= 8 )
-      PPU_R2 |= R2_MAX_SP;  // Set a flag of maximum sprites on scanline
   }
 #ifdef INFONES_SCANLINE_OUTPUT
   InfoNES_OutputScanline( PPU_Scanline, line );

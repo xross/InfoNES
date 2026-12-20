@@ -300,6 +300,8 @@ static inline void K6502_Write( WORD wAddr, BYTE byData, unsigned write_cycle )
 	    if ( !( PPU_R2 & R2_IN_VBLANK ) ) {
 	      InfoNES_SetupScr();
 	    }
+            if ( PPU_Scanline < NES_DISP_HEIGHT && ( PPU_R1 & ( R1_SHOW_SCR | R1_SHOW_SP ) ) )
+              InfoNES_SetSpriteSplitScroll();
           }
           else
           {
