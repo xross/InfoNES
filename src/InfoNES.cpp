@@ -37,6 +37,7 @@
 
 #include "InfoNES.h"
 #include "InfoNES_System.h"
+#include <stdint.h>
 #include "InfoNES_Mapper.h"
 #include "InfoNES_pAPU.h"
 #include "K6502.h"
@@ -110,9 +111,6 @@ WORD PPU_Increment;
 
 /* Current Scanline */
 WORD PPU_Scanline;
-
-/* Scanline Table */
-BYTE PPU_ScanTable[ 263 ];
 
 /* Name Table Bank */
 BYTE PPU_NameTableBank;
@@ -249,30 +247,9 @@ void InfoNES_Init()
  *  Initialize InfoNES
  *
  *  Remarks
- *    Initialize K6502 and Scanline Table.
+ *    Initialize K6502.
  */
-  int nIdx;
-
-  // Initialize 6502
   K6502_Init();
-
-  // Initialize Scanline Table
-  for ( nIdx = 0; nIdx < 263; ++nIdx )
-  {
-    if ( nIdx < SCAN_ON_SCREEN_START )
-      PPU_ScanTable[ nIdx ] = SCAN_ON_SCREEN;
-    else
-    if ( nIdx < SCAN_BOTTOM_OFF_SCREEN_START )
-      PPU_ScanTable[ nIdx ] = SCAN_ON_SCREEN;
-    else
-    if ( nIdx < SCAN_UNKNOWN_START )
-      PPU_ScanTable[ nIdx ] = SCAN_ON_SCREEN;
-    else
-    if ( nIdx < SCAN_VBLANK_START )
-      PPU_ScanTable[ nIdx ] = SCAN_UNKNOWN;
-    else
-      PPU_ScanTable[ nIdx ] = SCAN_VBLANK;
-  }
 }
 
 /*===================================================================*/
@@ -572,6 +549,38 @@ void InfoNES_Main()
   InfoNES_Fin();
 }
 
+// Include the last partial tile for fine X scroll. Bits after the visible
+// tiles describe the next scanline, including its two prefetched tiles.
+static const unsigned bg_tiles = NES_DISP_WIDTH / 8 + 1;
+static const unsigned dots_per_line = 341;
+static uint64_t bg_tables;
+static DWORD scanline_cpu_start;
+static unsigned scanline_phase;
+static unsigned scanline_dots;
+
+void InfoNES_RecordBgTable( BYTE control, unsigned write_cycle )
+{
+  // Stores put data on the bus on their final CPU cycle. Convert that
+  // cycle to a PPU dot, retaining the sub-cycle offset at the line start.
+  const int cpu_cycles = K6502_CycleBase - scanline_cpu_start + g_wPassedClocks + write_cycle;
+  const int dot = cpu_cycles * 3 - (int)scanline_phase;
+  unsigned slot;
+  if ( dot <= 241 )
+    slot = 2 + ( dot + 6 ) / 8; // On-line tile fetches start at dot 1, in steps of 8.
+  else if ( dot <= 329 )
+    slot = bg_tiles + ( dot > 321 ); // The next line's first two tiles.
+  else
+  {
+    // An instruction can finish after the PPU has crossed into the next
+    // line. Keep its write in the next line's fetch timeline.
+    slot = bg_tiles + 2;
+    if ( dot > (int)scanline_dots + 1 )
+      slot += ( dot - (int)scanline_dots + 6 ) / 8;
+  }
+  const uint64_t changed = ~uint64_t(0) << slot;
+  bg_tables = ( control & R0_BG_ADDR ) ? bg_tables | changed : bg_tables & ~changed;
+}
+
 /*===================================================================*/
 /*                                                                   */
 /*              InfoNES_Cycle() : The loop of emulation              */
@@ -590,17 +599,33 @@ void InfoNES_Cycle()
 		PPU_Addr = PPU_Temp;
 #endif
 
+  // AOROM games such as Marble Madness switch the background table mid-line.
+  // Keep the legacy timing for other mappers.
+  const bool timed_raster = MapperNo == 7;
+  bool odd_frame = true;
+  scanline_phase = 0;
+  bg_tables = 0;
+
   // Emulation loop
   for (;;)
   {    
     int nStep;
+    unsigned line_cycles = STEP_PER_SCANLINE;
+    if ( timed_raster )
+    {
+      scanline_cpu_start = K6502_CycleBase;
+      scanline_dots = dots_per_line;
+      if ( PPU_Scanline == NTSC_PRE_RENDER && odd_frame &&
+           ( PPU_R1 & ( R1_SHOW_SP | R1_SHOW_SCR ) ) )
+        --scanline_dots;
+      line_cycles = ( scanline_dots + scanline_phase ) / 3;
+    }
 
     // Set a flag if a scanning line is a hit in the sprite #0
-    if ( SpriteJustHit == PPU_Scanline &&
-      PPU_ScanTable[ PPU_Scanline ] == SCAN_ON_SCREEN )
+    if ( SpriteJustHit == PPU_Scanline && PPU_Scanline < NES_DISP_HEIGHT )
     {
       // # of Steps to execute before sprite #0 hit
-      nStep = SPRRAM[ SPR_X ] * STEP_PER_SCANLINE / NES_DISP_WIDTH;
+      nStep = SPRRAM[ SPR_X ] * line_cycles / NES_DISP_WIDTH;
 
       // Execute instructions
       K6502_Step( nStep );
@@ -614,16 +639,24 @@ void InfoNES_Cycle()
         NMI_REQ;
 
       // Execute instructions
-      K6502_Step( STEP_PER_SCANLINE - nStep );
+      K6502_Step( line_cycles - nStep );
+    }
+    else if ( timed_raster && PPU_Scanline == NTSC_VBLANK_START &&
+              ( PPU_R0 & R0_NMI_VB ) )
+    {
+      // VBlank asserts NMI at dot 1, after the line has started.
+      K6502_Step( 1 );
+      NMI_REQ;
+      K6502_Step( line_cycles - 1 );
     }
     else
     {
       // Execute instructions
-      K6502_Step( STEP_PER_SCANLINE );
+      K6502_Step( line_cycles );
     }
 
     // Frame IRQ in H-Sync
-    FrameStep += STEP_PER_SCANLINE;
+    FrameStep += line_cycles;
     if ( FrameStep > STEP_PER_FRAME && FrameIRQ_Enable )
     {
       FrameStep %= STEP_PER_FRAME;
@@ -637,6 +670,16 @@ void InfoNES_Cycle()
     // A function in H-Sync
     if ( InfoNES_HSync() == -1 )
       return;  // To the menu screen
+
+    if ( timed_raster )
+    {
+      scanline_phase = scanline_dots + scanline_phase - line_cycles * 3;
+      bg_tables >>= bg_tiles;
+      if ( PPU_R0 & R0_BG_ADDR )
+        bg_tables |= ~uint64_t(0) << ( 64 - bg_tiles );
+      if ( PPU_Scanline == 0 )
+        odd_frame = !odd_frame;
+    }
 
     // HSYNC Wait
     InfoNES_Wait();
@@ -661,8 +704,7 @@ int InfoNES_HSync()
   /*-------------------------------------------------------------------*/
   /*  Render a scanline                                                */
   /*-------------------------------------------------------------------*/
-  if ( FrameCnt == 0 &&
-       PPU_ScanTable[ PPU_Scanline ] == SCAN_ON_SCREEN )
+  if ( FrameCnt == 0 && PPU_Scanline < NES_DISP_HEIGHT )
   {
     InfoNES_DrawLine();
   }
@@ -681,7 +723,8 @@ int InfoNES_HSync()
   /*-------------------------------------------------------------------*/
   /*  Next Scanline                                                    */
   /*-------------------------------------------------------------------*/
-  PPU_Scanline = ( PPU_Scanline == SCAN_VBLANK_END ) ? 0 : PPU_Scanline + 1;
+  PPU_Scanline = ( PPU_Scanline == ( MapperNo == 7 ? NTSC_PRE_RENDER : SCAN_VBLANK_END ) )
+                   ? 0 : PPU_Scanline + 1;
 
   /*-------------------------------------------------------------------*/
   /*  Operation in the specific scanning line                          */
@@ -714,7 +757,10 @@ int InfoNES_HSync()
       }
       break;
 
+    case NTSC_VBLANK_START:
     case SCAN_VBLANK_START:
+      if ( PPU_Scanline != ( MapperNo == 7 ? NTSC_VBLANK_START : SCAN_VBLANK_START ) )
+        break;
       // FrameCnt + 1
       FrameCnt = ( FrameCnt >= FrameSkip ) ? 0 : FrameCnt + 1;
 
@@ -735,7 +781,7 @@ int InfoNES_HSync()
       InfoNES_PadState( &PAD1_Latch, &PAD2_Latch, &PAD_System );
       
       // NMI on V-Blank
-      if ( PPU_R0 & R0_NMI_VB )
+      if ( MapperNo != 7 && ( PPU_R0 & R0_NMI_VB ) )
         NMI_REQ;
 
       // Exit an emulation if a QUIT button is pushed
@@ -747,6 +793,34 @@ int InfoNES_HSync()
 
   // Successful
   return 0;
+}
+
+static void InfoNES_DrawBgTableChanges( WORD *line, int name_table, int tile_y, int chr_row )
+{
+  const bool upper_table = PPU_BG_Base != ChrBuf;
+  uint64_t changed = ( upper_table ? ~bg_tables : bg_tables ) & ( ( uint64_t(1) << bg_tiles ) - 1 );
+  const BYTE *other_table = upper_table ? ChrBuf : ChrBuf + 256 * 64;
+  int left = -PPU_Scr_H_Bit;
+  int column = PPU_Scr_H_Byte;
+
+  // Redraw only tiles that were fetched from a different pattern table.
+  // Mapper 7 has no PPU fetch callbacks, and sprite composition is still ahead.
+  for ( ; changed; changed >>= 1, left += 8, ++column )
+  {
+    if ( !( changed & 1 ) || left >= NES_DISP_WIDTH )
+      continue;
+
+    const int tile_x = column & 31;
+    const BYTE *nametable = PPUBANK[ name_table ^ ( column >= 32 ? NAME_TABLE_H_MASK : 0 ) ];
+    const unsigned tile = nametable[ tile_y * 32 + tile_x ];
+    const unsigned attr = nametable[ 0x3c0 + ( tile_y / 4 ) * 8 + tile_x / 4 ];
+    const unsigned attr_shift = ( ( tile_y & 2 ) << 1 ) + ( tile_x & 2 );
+    const WORD *palette = PalTable + ( ( ( attr >> attr_shift ) & 3 ) << 2 );
+    const BYTE *pattern = other_table + ( tile << 6 ) + chr_row;
+
+    for ( int i = left < 0 ? -left : 0; i < 8 && left + i < NES_DISP_WIDTH; ++i )
+      line[ left + i ] = palette[ pattern[ i ] ];
+  }
 }
 
 /*===================================================================*/
@@ -920,6 +994,9 @@ void InfoNES_DrawLine()
     // Callback at PPU read/write
     if ( notify_mapper )
       MapperPPU( PATTBL( pbyChrData ) );
+
+    if ( MapperNo == 7 )
+      InfoNES_DrawBgTableChanges( line, nNameTable ^ NAME_TABLE_H_MASK, nY, nYBit );
 
     /*-------------------------------------------------------------------*/
     /*  Backgroud Clipping                                               */

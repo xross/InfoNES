@@ -728,7 +728,7 @@ void K6502_Step( WORD wClocks )
         break;
 
       case 0x81: // STA (Zpg,X)
-        STA( AA_IX ); CLK( 6 );
+        K6502_Write( AA_IX, A, 5 ); CLK( 6 );
         break;
       
       case 0x84: // STY Zpg
@@ -752,15 +752,15 @@ void K6502_Step( WORD wClocks )
         break;
 
       case 0x8C: // STY Abs
-        STY( AA_ABS ); CLK( 4 );
+        K6502_Write( AA_ABS, Y, 3 ); CLK( 4 );
         break;
 
       case 0x8D: // STA Abs
-        STA( AA_ABS ); CLK( 4 );
+        K6502_Write( AA_ABS, A, 3 ); CLK( 4 );
         break;
 
       case 0x8E: // STX Abs
-        STX( AA_ABS ); CLK( 4 );
+        K6502_Write( AA_ABS, X, 3 ); CLK( 4 );
         break;
 
       case 0x90: // BCC
@@ -768,7 +768,7 @@ void K6502_Step( WORD wClocks )
         break;
 
       case 0x91: // STA (Zpg),Y
-        STA( AA_IY ); CLK( 6 );
+        K6502_Write( AA_IY, A, 5 ); CLK( 6 );
         break;
 
       case 0x94: // STY Zpg,X
@@ -788,7 +788,7 @@ void K6502_Step( WORD wClocks )
         break;
 
       case 0x99: // STA Abs,Y
-        STA( AA_ABSY ); CLK( 5 );
+        K6502_Write( AA_ABSY, A, 4 ); CLK( 5 );
         break;
 
       case 0x9A: // TXS
@@ -796,7 +796,7 @@ void K6502_Step( WORD wClocks )
         break;
 
       case 0x9D: // STA Abs,X
-        STA( AA_ABSX ); CLK( 5 );
+        K6502_Write( AA_ABSX, A, 4 ); CLK( 5 );
         break;
 
       case 0xA0: // LDY #Oper

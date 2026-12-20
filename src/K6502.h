@@ -66,7 +66,7 @@ static inline BYTE K6502_ReadAbsX();
 static inline BYTE K6502_ReadAbsY();
 static inline BYTE K6502_ReadIY();
 
-static inline void K6502_Write( WORD wAddr, BYTE byData );
+static inline void K6502_Write( WORD wAddr, BYTE byData, unsigned write_cycle = 0 );
 static inline void K6502_WriteW( WORD wAddr, WORD wData );
 
 // The state of the IRQ pin

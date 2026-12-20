@@ -138,6 +138,9 @@ extern BYTE PPU_UpDown_Clip;
 #define SCAN_VBLANK_START             243
 #define SCAN_VBLANK_END               262
 
+#define NTSC_VBLANK_START             241
+#define NTSC_PRE_RENDER               261
+
 #define STEP_PER_SCANLINE             113
 #define STEP_PER_FRAME                29828
 
@@ -156,14 +159,12 @@ extern BYTE PPU_UpDown_Clip;
 /* Current Scanline */
 extern WORD PPU_Scanline;
 
-/* Scanline Table */
-extern BYTE PPU_ScanTable[];
-
 /* Name Table Bank */
 extern BYTE PPU_NameTableBank;
 
 /* BG Base Address */
 extern BYTE *PPU_BG_Base;
+void InfoNES_RecordBgTable( BYTE control, unsigned write_cycle );
 
 /* Sprite Base Address */
 extern BYTE *PPU_SP_Base;

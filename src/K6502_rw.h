@@ -111,7 +111,8 @@ static inline BYTE K6502_Read( WORD wAddr )
         PPU_Latch_Flag = 0;
 
         // Make a Nametable 0 in V-Blank
-        if ( PPU_Scanline >= SCAN_VBLANK_START && !( PPU_R0 & R0_NMI_VB ) )
+        if ( PPU_Scanline >= ( MapperNo == 7 ? NTSC_VBLANK_START : SCAN_VBLANK_START ) &&
+             !( PPU_R0 & R0_NMI_VB ) )
         {
           PPU_R0 &= ~R0_NAME_ADDR;
           PPU_NameTableBank = NAME_TABLE0;
@@ -190,7 +191,7 @@ static inline BYTE K6502_Read( WORD wAddr )
 /*               K6502_Write() : Writing operation                    */
 /*                                                                   */
 /*===================================================================*/
-static inline void K6502_Write( WORD wAddr, BYTE byData )
+static inline void K6502_Write( WORD wAddr, BYTE byData, unsigned write_cycle )
 {
 /*
  *  Writing operation
@@ -221,6 +222,8 @@ static inline void K6502_Write( WORD wAddr, BYTE byData )
       switch ( wAddr & 0x7 )
       {
         case 0:    /* 0x2000 */
+          if ( ( ( PPU_R0 ^ byData ) & R0_BG_ADDR ) && MapperNo == 7 )
+            InfoNES_RecordBgTable( byData, write_cycle );
           PPU_R0 = byData;
           PPU_Increment = ( PPU_R0 & R0_INC_ADDR ) ? 32 : 1;
           PPU_NameTableBank = NAME_TABLE0 + ( PPU_R0 & R0_NAME_ADDR );
@@ -383,6 +386,9 @@ static inline void K6502_Write( WORD wAddr, BYTE byData )
 
         case 0x14:  /* 0x4014 */
           // Sprite DMA
+          // Raster-timed mappers need the CPU to pause during the transfer.
+          if ( MapperNo == 7 )
+            g_wPassedClocks += 513 + ( ( K6502_CycleBase + g_wPassedClocks + write_cycle + 1 ) & 1 );
           switch ( byData >> 5 )
           {
             case 0x0:  /* RAM */
