@@ -158,7 +158,7 @@ WORD FrameCnt;
 WORD DoubleFrame[ 2 ][ NES_DISP_WIDTH * NES_DISP_HEIGHT ];
 WORD *WorkFrame;
 WORD WorkFrameIdx;
-#else
+#elif !defined(INFONES_SCANLINE_OUTPUT)
 WORD WorkFrame[ NES_DISP_WIDTH * NES_DISP_HEIGHT ];
 #endif
 
@@ -781,6 +781,11 @@ void InfoNES_DrawLine()
   int nSprData;
   BYTE bySprCol;
   BYTE pSprBuf[ NES_DISP_WIDTH + 7 ];
+#ifdef INFONES_SCANLINE_OUTPUT
+  alignas(4) WORD line[ NES_DISP_WIDTH ];
+#else
+  WORD *line = &WorkFrame[ PPU_Scanline * NES_DISP_WIDTH ];
+#endif
 
   /*-------------------------------------------------------------------*/
   /*  Render Background                                                */
@@ -790,7 +795,7 @@ void InfoNES_DrawLine()
   MapperRenderScreen( 1 );
 
   // Pointer to the render position
-  pPoint = &WorkFrame[ PPU_Scanline * NES_DISP_WIDTH ];
+  pPoint = line;
 
   // Clear a scanline if screen is off
   if ( !( PPU_R1 & R1_SHOW_SCR ) )
@@ -918,10 +923,7 @@ void InfoNES_DrawLine()
     /*-------------------------------------------------------------------*/
     if ( !( PPU_R1 & R1_CLIP_BG ) )
     {
-      WORD *pPointTop;
-
-      pPointTop = &WorkFrame[ PPU_Scanline * NES_DISP_WIDTH ];
-      InfoNES_MemorySet( pPointTop, 0, 8 << 1 );
+      InfoNES_MemorySet( line, 0, 8 << 1 );
     }
 
     /*-------------------------------------------------------------------*/
@@ -930,10 +932,7 @@ void InfoNES_DrawLine()
     if ( PPU_UpDown_Clip && 
        ( SCAN_ON_SCREEN_START > PPU_Scanline || PPU_Scanline > SCAN_BOTTOM_OFF_SCREEN_START ) )
     {
-      WORD *pPointTop;
-
-      pPointTop = &WorkFrame[ PPU_Scanline * NES_DISP_WIDTH ];
-      InfoNES_MemorySet( pPointTop, 0, NES_DISP_WIDTH << 1 );
+      InfoNES_MemorySet( line, 0, NES_DISP_WIDTH << 1 );
     }  
   }
 
@@ -1036,11 +1035,11 @@ void InfoNES_DrawLine()
     }
 
     // Rendering sprite
-    pPoint -= ( NES_DISP_WIDTH - PPU_Scr_H_Bit );
+    pPoint = line;
     for ( nX = 0; nX < NES_DISP_WIDTH; ++nX )
     {
       nSprData = pSprBuf[ nX ];
-      if ( nSprData  && ( nSprData & 0x80 || pPoint[ nX ] & 0x8000 ) )
+      if ( nSprData  && ( nSprData & 0x80 || pPoint[ nX ] & NES_BG_TRANSPARENT ) )
       {
         pPoint[ nX ] = PalTable[ ( nSprData & 0xf ) + 0x10 ];
       }
@@ -1051,15 +1050,15 @@ void InfoNES_DrawLine()
     /*-------------------------------------------------------------------*/
     if ( !( PPU_R1 & R1_CLIP_SP ) )
     {
-      WORD *pPointTop;
-
-      pPointTop = &WorkFrame[ PPU_Scanline * NES_DISP_WIDTH ];
-      InfoNES_MemorySet( pPointTop, 0, 8 << 1 );
+      InfoNES_MemorySet( line, 0, 8 << 1 );
     }
 
     if ( nSprCnt >= 8 )
       PPU_R2 |= R2_MAX_SP;  // Set a flag of maximum sprites on scanline
   }
+#ifdef INFONES_SCANLINE_OUTPUT
+  InfoNES_OutputScanline( PPU_Scanline, line );
+#endif
 }
 
 /*===================================================================*/

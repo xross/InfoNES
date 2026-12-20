@@ -197,7 +197,7 @@ extern WORD FrameWait;
 extern WORD DoubleFrame[ 2 ][ NES_DISP_WIDTH * NES_DISP_HEIGHT ];
 extern WORD *WorkFrame;
 extern WORD WorkFrameIdx;
-#else
+#elif !defined(INFONES_SCANLINE_OUTPUT)
 extern WORD WorkFrame[ NES_DISP_WIDTH * NES_DISP_HEIGHT ];
 #endif
 

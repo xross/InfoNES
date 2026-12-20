@@ -36,6 +36,10 @@ void InfoNES_ReleaseRom();
 /* Transfer the contents of work frame on the screen */
 void InfoNES_LoadFrame();
 
+#ifdef INFONES_SCANLINE_OUTPUT
+void InfoNES_OutputScanline( unsigned y, const WORD *pixels );
+#endif
+
 /* Get a joypad state */
 void InfoNES_PadState( DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem );
 
